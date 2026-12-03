@@ -1,8 +1,9 @@
 name: Sync upstream
 
 # Keeps the fork level with valentderah/totk-pc-recomp: every run merges the upstream branch, writes the changelog section
-# of the sync and pushes the tag v<VERSION>-sync.<n>. Release runs on that tag (.github/workflows/release.yml), so a sync
-# ends in a published release without anyone touching the repository.
+# of the sync and pushes the tag v<VERSION>-sync.<n>. Release is then dispatched explicitly (.github/workflows/release.yml),
+# so a sync ends in a published release without anyone touching the repository. Uses only the built-in GITHUB_TOKEN:
+# no personal access token to create, maintain or expire.
 #
 # A conflict stops the run, leaves main untouched and opens an issue with the files to fix: the fork's own files are
 # .github/ and CHANGELOG.md, so a conflict means upstream changed something the fork also holds and a person has to decide.
@@ -27,6 +28,7 @@ on:
 permissions:
   contents: write
   issues: write
+  actions: write
 
 concurrency:
   group: sync-upstream
@@ -43,21 +45,13 @@ jobs:
     name: Merge upstream, read the changelog, push the tag
     runs-on: ubuntu-latest
     steps:
-      - name: Check the sync token
-        env:
-          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
-        run: |
-          if [ -z "$SYNC_TOKEN" ]; then
-            echo "::error::The repository secret SYNC_TOKEN is missing. Add a personal access token with the repo scope:"
-            echo "::error::gh secret set SYNC_TOKEN --repo $GITHUB_REPOSITORY"
-            exit 1
-          fi
-
+      # Uses the built-in GITHUB_TOKEN only. A GITHUB_TOKEN push does not fire `on: push`
+      # workflows, so Release is triggered explicitly via workflow_dispatch below (which
+      # GITHUB_TOKEN is always allowed to start). No long-lived personal token is needed.
       - uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ secrets.SYNC_TOKEN }}
 
       - name: Configure git
         run: |
@@ -181,15 +175,20 @@ jobs:
 
       - name: Tag the sync
         if: steps.upstream.outputs.changed == 'true' || env.RELEASE_WITHOUT_CHANGES == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag='${{ steps.version.outputs.tag }}'
           git tag -a "$tag" -m "Sync with $UPSTREAM_REPO at ${{ steps.upstream.outputs.upstream_sha }}"
           git push origin "refs/tags/$tag"
+          # A push made with GITHUB_TOKEN will not start release.yml's `on: push tags`
+          # job, so start it explicitly. workflow_dispatch is exempt from that rule.
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$tag"
           {
             echo "### $tag"
             echo
-            echo "Merged \`$UPSTREAM_REPO@${{ steps.upstream.outputs.upstream_sha }}\` into \`main\` and pushed the tag;"
-            echo "the Release workflow publishes it."
+            echo "Merged \`$UPSTREAM_REPO@${{ steps.upstream.outputs.upstream_sha }}\` into \`main\`, pushed the tag and"
+            echo "dispatched the Release workflow (no personal token required)."
           } >> "$GITHUB_STEP_SUMMARY"
           cat CHANGELOG.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -198,7 +197,7 @@ jobs:
         if: failure() && steps.merge.outputs.conflicts != ''
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CONFLICTS: ${{ steps.merge.outputs.conflicts }}
         run: |
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
