@@ -174,13 +174,22 @@ jobs:
           git push origin HEAD:main
 
       - name: Tag the sync
+        id: tag
         if: steps.upstream.outputs.changed == 'true' || env.RELEASE_WITHOUT_CHANGES == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # No GH_TOKEN here: a step-level GH_TOKEN makes git push the tag with the wrong
+        # credentials and the server rejects it. Keep this step identical to "Push main".
         run: |
           tag='${{ steps.version.outputs.tag }}'
           git tag -a "$tag" -m "Sync with $UPSTREAM_REPO at ${{ steps.upstream.outputs.upstream_sha }}"
           git push origin "refs/tags/$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch Release
+        if: steps.upstream.outputs.changed == 'true' || env.RELEASE_WITHOUT_CHANGES == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag='${{ steps.tag.outputs.tag }}'
           # A push made with GITHUB_TOKEN will not start release.yml's `on: push tags`
           # job, so start it explicitly. workflow_dispatch is exempt from that rule.
           gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$tag"
