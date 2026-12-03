@@ -10,6 +10,10 @@ Upstream writes plain-sentence commit subjects, so a section is the list of comm
 the pull requests they came from. Upstream's own releases are on
 [its releases page](https://github.com/valentderah/totk-pc-recomp/releases).
 
+## 0.5.1-sync.2 (2026-12-03)
+
+Upstream `valentderah/totk-pc-recomp` was re-synced at [`889da4e`](https://github.com/valentderah/totk-pc-recomp/commit/889da4e742729f9d810d0e6cafd20884b11e566b); no new commits.
+
 ## 0.5.1-sync.1 (2026-11-27)
 
 Upstream `valentderah/totk-pc-recomp` moved from [`afae80c`](https://github.com/valentderah/totk-pc-recomp/commit/afae80c908ab9fc9cdbafa9ed5295c946d80aa21) to [`889da4e`](https://github.com/valentderah/totk-pc-recomp/commit/889da4e742729f9d810d0e6cafd20884b11e566b): 147 commits.
